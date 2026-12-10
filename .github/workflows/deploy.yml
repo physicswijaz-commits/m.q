@@ -1,0 +1,43 @@
+name: Deploy to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Rebuild service worker list and lite index
+        run: |
+          python3 tools/build_lite.py
+          V=$(grep -o "mq-v[0-9]*" service-worker.js | head -1 | tr -dc '0-9')
+          python3 tools/finalize.py "${V:-1}"
+      - name: Prepare site folder
+        run: |
+          mkdir _site
+          rsync -a --exclude '_site' --exclude '.git' --exclude '.github' --exclude 'tools' --exclude 'raw' --exclude '*.md' ./ _site/
+          touch _site/.nojekyll
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deployment
+        uses: actions/deploy-pages@v4
